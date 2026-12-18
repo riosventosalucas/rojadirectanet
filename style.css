@@ -1026,3 +1026,30 @@ input[type="checkbox"] {
 .connecting button {
   margin-top: 24px;
 }
+.userTools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.userTools button {
+  flex: none;
+}
+.accountRow .inactive {
+  color: #913949;
+  background: #ffedf0;
+  border-radius: 8px;
+  font-size: 11px;
+  padding: 5px 7px;
+  margin-left: auto;
+}
+.accountRow .inactive + svg {
+  margin-left: 0;
+}
+.accountRow small {
+  margin-top: 3px;
+}
+.dialog .stack strong,
+.dialog .flex strong {
+  overflow-wrap: anywhere;
+}

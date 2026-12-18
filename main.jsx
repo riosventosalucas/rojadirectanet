@@ -132,9 +132,23 @@ function App() {
     [cid, choose] = useState(""),
     [tab, select] = useState(0),
     [busy, wait] = useState(false),
+    [query, setQuery] = useState(""),
     [past, filter] = useState(false);
   async function refresh() {
     const state = await api("state");
+    if (!state.me)
+      show((current) =>
+        [
+          "cuenta",
+          "users",
+          "usuario",
+          "password",
+          "resetPassword",
+          "editarPerfil",
+        ].includes(current?.type)
+          ? null
+          : current,
+      );
     set(state);
     return state;
   }
@@ -170,15 +184,20 @@ function App() {
   }, [notice]);
   useEffect(() => {
     document.body.style.overflow =
-      dialogState || d?.me?.needsProfile ? "hidden" : "";
+      dialogState || d?.me?.needsProfile || d?.me?.mustChange ? "hidden" : "";
     const esc = (e) => {
       if (e.key === "Escape") show(null);
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [dialogState, d?.me?.needsProfile]);
+  }, [dialogState, d?.me?.needsProfile, d?.me?.mustChange]);
   function open(type, obj = {}, extra = {}) {
     fail("");
+    if (type === "cuenta") setQuery("");
+    if (type === "jugador" && d?.accountManagement) {
+      const u = d.users.find((u) => u.pid === obj.id && u.active);
+      if (u) return show({ type: "usuario", obj: u, rev: d.rev });
+    }
     show({ type, obj, rev: d?.rev, ...extra });
   }
   if (!d)
@@ -201,7 +220,11 @@ function App() {
     );
   const { players, teams, cups, matches, me } = d,
     admin = me?.admin;
-  const modal = me?.needsProfile ? { type: "perfil", obj: {} } : dialogState;
+  const modal = me?.mustChange
+    ? { type: "password", obj: {} }
+    : me?.needsProfile
+      ? { type: "perfil", obj: {} }
+      : dialogState;
   const team = (id) => teams.find((t) => t.id === id),
     player = (id) => players.find((p) => p.id === id);
   const cup = cups.find((c) => c.id === cid) || cups[0];
@@ -658,6 +681,42 @@ function App() {
         </select>
       </label>
     );
+    const nameFields = (p) => {
+      const separate = p.firstName && p.firstName + " " + p.lastName === p.name;
+      const [first, ...rest] = p.name.split(" ");
+      return (
+        <>
+          {field(
+            "Nombre",
+            "firstName",
+            separate ? p.firstName : first,
+            "text",
+            { maxLength: 68 },
+          )}
+          {field(
+            "Apellido",
+            "lastName",
+            separate ? p.lastName : rest.join(" "),
+            "text",
+            { maxLength: 68 },
+          )}
+        </>
+      );
+    };
+    const accounts =
+      k === "users"
+        ? d.users.filter(
+            (u) =>
+              u.active &&
+              (
+                (player(u.pid)?.name || "Perfil pendiente") +
+                " #" +
+                u.pid.slice(0, 6)
+              )
+                .toLocaleLowerCase()
+                .includes(query.trim().toLocaleLowerCase()),
+          )
+        : [];
     const email = field("Email", "email", "", "email");
     const link = (text, fn) => (
       <button type="button" className="link" onClick={fn}>
@@ -693,7 +752,7 @@ function App() {
       <>
         <div className="row">
           <h2>{title}</h2>
-          {k !== "perfil" && (
+          {k !== "perfil" && !me?.mustChange && (
             <button aria-label="Cerrar" onClick={() => show(null)}>
               <X />
             </button>
@@ -769,8 +828,26 @@ function App() {
           "Mi cuenta",
           <div className="stack">
             <p>
-              {player(me.pid)?.name} · {admin ? "Administrador" : "Jugador"}
+              <strong>{player(me.pid)?.name}</strong> ·{" "}
+              {admin ? "Administrador" : "Jugador"}
+              <small>
+                {team(player(me.pid)?.team)?.name || "Sin equipo"} · #
+                {me.pid.slice(0, 6)}
+              </small>
             </p>
+            {d.accountManagement && (
+              <>
+                <button
+                  className="outline"
+                  onClick={() => open("editarPerfil")}
+                >
+                  Editar mi perfil
+                </button>
+                <button className="outline" onClick={() => open("password")}>
+                  Cambiar contraseña
+                </button>
+              </>
+            )}
             {admin && (
               <>
                 <button className="primary" onClick={() => open("create")}>
@@ -808,15 +885,233 @@ function App() {
           </div>,
         );
       case "users":
+        if (!d.accountManagement)
+          return box(
+            "Usuarios",
+            <>
+              <p>La edición de cuentas requiere actualizar la API.</p>
+              {d.users.map((u) => (
+                <p key={u.pid}>
+                  {player(u.pid)?.name || "Perfil pendiente"} ·{" "}
+                  {u.admin ? "Administrador" : "Jugador"}
+                </p>
+              ))}
+            </>,
+          );
+
         return box(
-          "Usuarios",
-          d.users.map((u) => (
-            <div className="rank" key={u.pid}>
-              {player(u.pid)?.name || "Perfil pendiente"} ·{" "}
-              {u.admin ? "Administrador" : u.active ? "Jugador" : "Ejemplo"}
+          "Administración de usuarios",
+          <>
+            <div className="userTools">
+              <input
+                aria-label="Buscar por nombre"
+                type="search"
+                placeholder="Buscar por nombre"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+              />
+              <button className="primary" onClick={() => open("create")}>
+                <Plus />
+                Crear
+              </button>
             </div>
-          )),
+            {accounts.length === 0 && <p>No se encontraron usuarios.</p>}
+            {accounts.map((u) => {
+              const p = player(u.pid);
+              return (
+                <button
+                  key={u.pid}
+                  className="item accountRow"
+                  onClick={() => open("usuario", u)}
+                >
+                  <Avatar p={p} />
+                  <div>
+                    {p?.name || "Perfil pendiente"}
+                    {u.pid === me.pid ? " (vos)" : ""}
+                    <small>
+                      {u.admin ? "Administrador" : "Jugador"} ·{" "}
+                      {team(p?.team || u.pendingTeam)?.name || "Sin equipo"}
+                    </small>
+                    <small>#{u.pid.slice(0, 6)}</small>
+                  </div>
+                  {u.disabled ? (
+                    <span className="inactive">Inactivo</span>
+                  ) : null}
+                  <ChevronRight />
+                </button>
+              );
+            })}
+          </>,
         );
+      case "usuario": {
+        const p = player(o.pid),
+          own = o.pid === me.pid;
+        return box(
+          "Editar usuario",
+          submit(
+            "Guardar cambios",
+            (v) => {
+              const role = own ? "admin" : v.role,
+                disabled = !own && v.status === "disabled";
+              if (
+                (disabled !== !!o.disabled ||
+                  !!o.admin !== (role === "admin")) &&
+                !confirm(
+                  "¿Actualizar el acceso de esta cuenta? Se cerrarán sus sesiones abiertas.",
+                )
+              )
+                return;
+              run(
+                () =>
+                  api(
+                    "users/" + o.pid,
+                    { ...v, rev: modal.rev, role, disabled },
+                    "PUT",
+                  ),
+                "Usuario actualizado",
+              );
+            },
+            <>
+              <div className="flex">
+                <Avatar p={p} />
+                <div>
+                  <strong>{p?.name || "Perfil pendiente"}</strong>
+                  <small>#{o.pid.slice(0, 6)}</small>
+                </div>
+              </div>
+              {p ? (
+                nameFields(p)
+              ) : (
+                <p>La persona completará su nombre y apellido al ingresar.</p>
+              )}
+              {options(
+                "Equipo",
+                "team",
+                teams,
+                p?.team || o.pendingTeam,
+                "Sin equipo",
+              )}
+              {own ? (
+                <small>
+                  Tu cuenta mantiene el rol de administrador y el acceso activo.
+                </small>
+              ) : (
+                <>
+                  {options(
+                    "Rol",
+                    "role",
+                    [
+                      { id: "player", name: "Jugador" },
+                      { id: "admin", name: "Administrador" },
+                    ],
+                    o.admin ? "admin" : "player",
+                  )}
+                  {options(
+                    "Estado",
+                    "status",
+                    [
+                      { id: "enabled", name: "Habilitado" },
+                      { id: "disabled", name: "Deshabilitado" },
+                    ],
+                    o.disabled ? "disabled" : "enabled",
+                  )}
+                  {link("Restablecer contraseña", () =>
+                    open("resetPassword", o),
+                  )}
+                </>
+              )}
+              {link("Volver a usuarios", () => open("users"))}
+            </>,
+          ),
+        );
+      }
+      case "editarPerfil":
+        return box(
+          "Editar mi perfil",
+          submit(
+            "Guardar perfil",
+            (v) =>
+              run(
+                () => api("profile", { ...v, rev: modal.rev }, "PUT"),
+                "Perfil actualizado",
+              ),
+            <>
+              {nameFields(player(me.pid))}
+              <small>
+                El grupo verá tu nombre y apellido. Solo un administrador puede
+                cambiar tu equipo.
+              </small>
+            </>,
+          ),
+        );
+      case "password":
+      case "resetPassword": {
+        const reset = k === "resetPassword";
+        return box(
+          reset ? "Restablecer contraseña" : "Cambiar contraseña",
+          submit(
+            reset ? "Guardar contraseña temporal" : "Guardar contraseña",
+            (v) => {
+              if (v.password !== v.confirmPassword)
+                return fail("Las contraseñas no coinciden.");
+              const data = reset
+                ? { password: v.password, rev: modal.rev }
+                : { currentPassword: v.currentPassword, password: v.password };
+              run(
+                () => api(reset ? "users/" + o.pid : "password", data, "PUT"),
+                reset
+                  ? "Contraseña temporal guardada"
+                  : "Contraseña actualizada",
+              );
+            },
+            <>
+              {reset ? (
+                <p>
+                  Compartí la contraseña temporal en privado con{" "}
+                  <strong>
+                    {player(o.pid)?.name || "#" + o.pid.slice(0, 6)}
+                  </strong>
+                  . Sus sesiones se cerrarán y deberá cambiarla al ingresar.
+                </p>
+              ) : (
+                <>
+                  {me.mustChange && (
+                    <p>
+                      Ingresaste con una contraseña temporal. Elegí una nueva
+                      para continuar.
+                    </p>
+                  )}
+                  {field(
+                    me.mustChange ? "Contraseña temporal" : "Contraseña actual",
+                    "currentPassword",
+                    "",
+                    "password",
+                    { autoComplete: "current-password" },
+                  )}
+                </>
+              )}
+              {field(
+                reset
+                  ? "Contraseña temporal (mínimo 8)"
+                  : "Nueva contraseña (mínimo 8)",
+                "password",
+                "",
+                "password",
+                { minLength: 8, autoComplete: "new-password" },
+              )}
+              {field("Repetir contraseña", "confirmPassword", "", "password", {
+                minLength: 8,
+                autoComplete: "new-password",
+              })}
+              {me.mustChange &&
+                link("Cerrar sesión", () =>
+                  run(() => api("logout", {}), "Sesión cerrada"),
+                )}
+              {reset && link("Volver a usuarios", () => open("users"))}
+            </>,
+          ),
+        );
+      }
       case "login":
       case "setup":
       case "register":
