@@ -6,11 +6,11 @@ Aplicación para un grupo de fútbol. El frontend React se comunica con una API 
 
 ## GitHub Pages
 
-[Aplicación](https://riosventosalucas.github.io/rojadirectanet/) · [Estado de la API](https://api-rojadirectanet.mteam.com.ar/api/health)
+[Aplicación](https://rojadirectanet.github.io/) · [Estado de la API](https://api-rojadirectanet.mteam.com.ar/api/health)
 
-El frontend compilado para Pages usa la URL pública de `.env.pages`. El modo local usa el proxy de Vite. Para actualizar la publicación desde la carpeta del frontend, ejecutá `npm ci` y `npm run deploy:pages`. El script publica únicamente los archivos de `dist` en la rama `gh-pages`. La fuente de Pages es esa rama, carpeta raíz.
+El frontend compilado para Pages usa la URL pública de `.env.pages`. El modo local usa el proxy de Vite. Configurá una vez el remoto de publicación con `git remote add site git@github.com:rojadirectanet/rojadirectanet.github.io.git`. Para actualizar la publicación desde la carpeta del frontend, ejecutá `npm ci` y `npm run deploy:pages`. El script publica únicamente los archivos de `dist` en la rama `main` del repositorio de la organización. La fuente de Pages es esa rama, carpeta raíz.
 
-La API debe permitir el origen `https://riosventosalucas.github.io` y las solicitudes OPTIONS. La sesión de Pages se conserva en la pestaña hasta cerrarla, salir o alcanzar el vencimiento del servidor. No se usan cookies de terceros. Con el backend instalado en la carpeta hermana `../backend`, `npm run test:pages` prueba el compilado con una API temporal. El test no escribe datos en producción.
+La API debe permitir los orígenes `https://rojadirectanet.github.io` y `https://riosventosalucas.github.io` y las solicitudes OPTIONS. La sesión de Pages se conserva en la pestaña hasta cerrarla, salir o alcanzar el vencimiento del servidor. No se usan cookies de terceros. Con el backend instalado en la carpeta hermana `../backend`, `npm run test:pages` prueba el compilado con una API temporal. El test no escribe datos en producción.
 
 ## Inicio local
 

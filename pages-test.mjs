@@ -16,12 +16,16 @@ const child = fork("../backend/server.js", [], {
   },
 });
 const [port] = await once(child, "message");
-const root = "https://riosventosalucas.github.io/rojadirectanet/";
+const root = "https://rojadirectanet.github.io/";
 const origin = new URL(root).origin;
 const endpoint = "http://127.0.0.1:" + port;
 const browser = await chromium.launch();
 try {
-  for (const from of [origin, "https://untrusted.invalid"]) {
+  for (const from of [
+    origin,
+    "https://riosventosalucas.github.io",
+    "https://untrusted.invalid",
+  ]) {
     const preflight = await fetch(endpoint + "/api/state", {
       method: "OPTIONS",
       headers: {
@@ -32,7 +36,7 @@ try {
     });
     assert.equal(
       preflight.headers.get("access-control-allow-origin"),
-      from === origin ? origin : null,
+      from === "https://untrusted.invalid" ? null : from,
     );
     if (from === origin) assert.equal(preflight.status, 204);
   }
@@ -44,7 +48,7 @@ try {
   p.on("pageerror", console.error);
   await p.route(root + "**", async (r) => {
     const path = new URL(r.request().url()).pathname.slice(
-      "/rojadirectanet/".length,
+      new URL(root).pathname.length,
     );
     await r.fulfill({ path: "dist/" + (path || "index.html") });
   });
