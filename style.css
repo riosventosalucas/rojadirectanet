@@ -1011,3 +1011,18 @@ input[type="checkbox"] {
     display: none;
   }
 }
+.connecting {
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  text-align: center;
+}
+.connecting h1 {
+  margin: 10px 0 12px;
+}
+.connecting button {
+  margin-top: 24px;
+}

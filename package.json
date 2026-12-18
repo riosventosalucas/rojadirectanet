@@ -7,7 +7,10 @@
     "test": "node check.mjs",
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:pages": "vite build --mode pages --base=/rojadirectanet/",
+    "deploy:pages": "sh publish-pages.sh",
+    "test:pages": "npm run build:pages && node pages-test.mjs"
   },
   "keywords": [],
   "author": "",

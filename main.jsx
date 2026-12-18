@@ -77,26 +77,50 @@ function Crest({ t, size = 32 }) {
 }
 function Avatar({ p }) {
   return p?.photo ? (
-    <img className="avatar" src={"/fotos/" + p.photo + ".jpg"} />
+    <img
+      className="avatar"
+      src={import.meta.env.BASE_URL + "fotos/" + p.photo + ".jpg"}
+    />
   ) : (
     <span className="avatar">{p?.name.slice(0, 2).toUpperCase()}</span>
   );
 }
+const apiBase = new URL(
+  import.meta.env.VITE_API_URL || "/api/",
+  location.origin,
+);
+const external = apiBase.origin !== location.origin;
+const sessionKey = "roja:session:" + apiBase.origin;
 async function api(url, body, method = "POST") {
-  const r = await fetch(
-    "/api/" + url,
-    body
-      ? {
-          method,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(body),
-        }
-      : {},
-  );
+  const token = external && sessionStorage.getItem(sessionKey);
+  const headers = {};
+  if (token) headers.Authorization = "Bearer " + token;
+  if (body) headers["Content-Type"] = "application/json";
+  const r = await fetch(new URL(url, apiBase), {
+    credentials: external ? "omit" : "same-origin",
+    headers,
+    method: body ? method : "GET",
+    body: body ? JSON.stringify(body) : undefined,
+  });
   if (!r.headers.get("content-type")?.includes("application/json"))
     throw Error("API no disponible. Intentá de nuevo en un minuto.");
   const v = await r.json();
   if (!r.ok) throw Error(v.error);
+  if (external) {
+    if (url === "auth" && body.mode !== "create") {
+      if (!v.token)
+        throw Error("La API todavía no admite el ingreso desde GitHub Pages.");
+      sessionStorage.setItem(sessionKey, v.token);
+    }
+    if (
+      url === "logout" ||
+      (url === "state" &&
+        !v.me &&
+        token &&
+        token === sessionStorage.getItem(sessionKey))
+    )
+      sessionStorage.removeItem(sessionKey);
+  }
   return v;
 }
 function App() {
@@ -115,16 +139,26 @@ function App() {
     return state;
   }
   useEffect(() => {
-    refresh()
-      .then((s) => {
-        const m = s.matches.find(
-          (m) => m.id === new URLSearchParams(location.search).get("partido"),
-        );
-        if (m) open("detalle", m);
-      })
-      .catch(() => fail("No se pudo conectar con la API."));
+    let initialized = false;
+    function load() {
+      return refresh()
+        .then((s) => {
+          if (initialized) return;
+          initialized = true;
+          fail("");
+          const m = s.matches.find(
+            (m) => m.id === new URLSearchParams(location.search).get("partido"),
+          );
+          if (m) open("detalle", m);
+        })
+        .catch(() => {
+          if (!initialized)
+            fail("Todavía no pudimos conectar con el servidor.");
+        });
+    }
+    load();
     const i = setInterval(() => {
-      if (!document.hidden) refresh().catch(() => {});
+      if (!document.hidden) load();
     }, 15000);
     return () => clearInterval(i);
   }, []);
@@ -149,10 +183,21 @@ function App() {
   }
   if (!d)
     return (
-      <center style={{ padding: 70 }}>
-        {error || "Cargando…"}{" "}
-        {error && <button onClick={() => location.reload()}>Reintentar</button>}
-      </center>
+      <div className="connecting">
+        <img width="62" alt="" src={import.meta.env.BASE_URL + "logo.svg"} />
+        <h1>
+          Roja Directa <em>NET</em>
+        </h1>
+        <p role="status">{error || "Conectando con el grupo…"}</p>
+        {error && (
+          <>
+            <small>Vamos a reintentar cada 15 segundos.</small>
+            <button className="primary" onClick={() => location.reload()}>
+              Reintentar ahora
+            </button>
+          </>
+        )}
+      </div>
     );
   const { players, teams, cups, matches, me } = d,
     admin = me?.admin;
@@ -198,7 +243,10 @@ function App() {
     );
   }
   function share(m) {
-    const url = location.origin + "/?partido=" + m.id;
+    const url =
+      new URL(import.meta.env.BASE_URL, location.origin).href +
+      "?partido=" +
+      encodeURIComponent(m.id);
     const text =
       team(m.home).name +
       " vs. " +
@@ -1100,7 +1148,7 @@ function App() {
       <header>
         <div className="wrap">
           <button className="logo" onClick={() => navigate(0)}>
-            <img src="/logo.svg" />
+            <img src={import.meta.env.BASE_URL + "logo.svg"} />
             Roja Directa <em>NET</em>
           </button>
           {nav}

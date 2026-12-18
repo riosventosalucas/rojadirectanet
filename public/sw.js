@@ -1,17 +1,27 @@
+const base = self.registration.scope;
+const cacheName = "roja-v2-" + base;
+const asset = (path) => new URL(path, base).href;
 self.addEventListener("install", (e) =>
   e.waitUntil(
-    caches.open("r1").then((c) => c.addAll(["/", "/logo.svg", "/192.png"])),
+    caches
+      .open(cacheName)
+      .then((c) => c.addAll([base, asset("logo.svg"), asset("192.png")])),
   ),
 );
 self.addEventListener("fetch", (e) => {
   const r = e.request;
-  if (r.method !== "GET" || new URL(r.url).pathname.startsWith("/api/")) return;
+  if (
+    r.method !== "GET" ||
+    !r.url.startsWith(base) ||
+    new URL(r.url).pathname.startsWith("/api/")
+  )
+    return;
   e.respondWith(
     fetch(r)
       .then((res) => {
         if (res.ok) {
           const copy = res.clone();
-          caches.open("r1").then((c) => c.put(r, copy));
+          caches.open(cacheName).then((c) => c.put(r, copy));
         }
         return res;
       })
@@ -24,7 +34,7 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification("Roja Directa NET", {
       body,
-      icon: "/192.png",
+      icon: asset("192.png"),
       tag: "partido-" + id,
       data: { id },
     }),
@@ -32,7 +42,7 @@ self.addEventListener("push", (event) => {
 });
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
-  const url = new URL("/", self.location.origin);
+  const url = new URL(base);
   url.searchParams.set("partido", event.notification.data.id);
   event.waitUntil(self.clients.openWindow(url.href));
 });
