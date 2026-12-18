@@ -99,13 +99,13 @@ try {
     p.getByLabel("Buscar por nombre").fill("pendiente");
   await manage();
   await p.locator("[name=role]").selectOption("admin");
-  await p.locator("[name=team]").selectOption("t1");
+  assert.equal(await p.locator("[name=team]").count(), 0);
   p.once("dialog", (dialog) => dialog.accept());
   await click("Guardar cambios");
   await closed();
   await manage();
   assert.equal(await p.locator("[name=role]").inputValue(), "admin");
-  assert.equal(await p.locator("[name=team]").inputValue(), "t1");
+
   await click("Restablecer contraseña");
   await fill("password", "temporary-456");
   await fill("confirmPassword", "temporary-456");

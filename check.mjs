@@ -136,6 +136,47 @@ try {
   const state = await (await p.request.get("/api/state")).json();
   assert.equal(state.players.length, 3);
   assert.equal(state.matches.length, 0);
+  await click("Inicio");
+  for (const place of ["Cancha Norte", "Cancha Sur"]) {
+    await click("Nuevo partido");
+    await fill("place", place);
+    if (place === "Cancha Sur") await fill("homeName", "Los del Sur");
+    await click("Guardar partido");
+    await close();
+  }
+  const north = p.locator("main .game").filter({ hasText: "Cancha Norte" });
+  const south = p.locator("main .game").filter({ hasText: "Cancha Sur" });
+  assert.equal(await p.locator("main .game").count(), 2);
+  assert.match(await north.innerText(), /Equipo 1/);
+  assert.match(await south.innerText(), /Los del Sur/);
+  await north.getByText("Confirmar asistencia").click();
+  await click("Guardar respuesta");
+  await close();
+  await north.getByText("Ver detalle").click();
+  await click("Armar equipos");
+  await click("Admin García · Equipo 2");
+  await fill("awayName", "Los Azules");
+  await click("Guardar equipos");
+  await close();
+  assert.match(await north.innerText(), /Los Azules/);
+  assert.match(await south.innerText(), /Equipo 2/);
+  const after = await (await p.request.get("/api/state")).json();
+  const n = after.matches.find((m) => m.place === "Cancha Norte");
+  const southMatch = after.matches.find((m) => m.place === "Cancha Sur");
+  assert.equal(n.lineup[after.me.pid], "away");
+  assert.deepEqual(southMatch.attendees, []);
+  assert.deepEqual(southMatch.lineup, {});
+  assert.equal(n.date + n.time, southMatch.date + southMatch.time);
+  await north.getByText("Confirmar asistencia").click();
+  await p.locator("[name=going]").selectOption("no");
+  await click("Guardar respuesta");
+  await close();
+  assert.deepEqual(
+    (await (await p.request.get("/api/state")).json()).matches.find(
+      (m) => m.id === n.id,
+    ).lineup,
+    {},
+  );
   await p.context().grantPermissions(["notifications"]);
   await p.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;

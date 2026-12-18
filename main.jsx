@@ -1,3 +1,4 @@
+import { Lineup, sides } from "./Lineup.jsx";
 import { Notifications } from "./Notifications.jsx";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
@@ -225,8 +226,19 @@ function App() {
     : me?.needsProfile
       ? { type: "perfil", obj: {} }
       : dialogState;
-  const team = (id) => teams.find((t) => t.id === id),
+  const team = (id) =>
+      teams.find((t) => t.id === id) || sides.find((t) => t.id === id),
     player = (id) => players.find((p) => p.id === id);
+  const sideName = (m, id) =>
+    id === "sideA"
+      ? m.homeName || "Equipo 1"
+      : id === "sideB"
+        ? m.awayName || "Equipo 2"
+        : team(id)?.name;
+  const teamMatches = (id) =>
+    matches.filter((m) => [m.home, m.away].includes(id));
+  const gamesPlayed = (id) =>
+    done.filter((m) => m.attendees.includes(id)).length;
   const cup = cups.find((c) => c.id === cid) || cups[0];
   const ordered = [...matches].sort((a, b) => key(a).localeCompare(key(b))),
     future = ordered.filter((m) => !m.score),
@@ -271,9 +283,9 @@ function App() {
       "?partido=" +
       encodeURIComponent(m.id);
     const text =
-      team(m.home).name +
+      sideName(m, m.home) +
       " vs. " +
-      team(m.away).name +
+      sideName(m, m.away) +
       " · " +
       day(m) +
       " " +
@@ -423,7 +435,7 @@ function App() {
               <Avatar p={p} />
               <div>
                 {p.name}
-                <small>{team(p.team)?.name || "Sin equipo"}</small>
+                <small>{gamesPlayed(p.id) + " partidos"}</small>
               </div>
             </div>
             <b>
@@ -450,7 +462,7 @@ function App() {
               <i />
               {m.score
                 ? "Finalizado"
-                : m === next
+                : next && key(m) === key(next)
                   ? "Próximo partido"
                   : "Programado"}
             </span>
@@ -467,7 +479,7 @@ function App() {
               id ? (
                 <div key={id}>
                   <Crest size={86} t={team(id)} />
-                  <strong>{team(id).name}</strong>
+                  <strong>{sideName(m, id)}</strong>
                 </div>
               ) : (
                 <div key={i} className="when">
@@ -559,15 +571,22 @@ function App() {
           >
             <small>{day(m, true)}</small>
             <span>
-              {team(m.home).name}
+              {sideName(m, m.home)}
               <Crest t={team(m.home)} />
             </span>
             <b>{m.score ? m.score.join(" - ") : m.time}</b>
             <span>
               <Crest t={team(m.away)} />
-              {team(m.away).name}
+              {sideName(m, m.away)}
             </span>
             <ChevronRight size={16} />
+            {!m.score && (
+              <span className="matchPlace">
+                <MapPin />
+                {m.place} · {day(m)} · {m.attendees.length}/{m.limit}{" "}
+                confirmados
+              </span>
+            )}
           </button>
         ))}
         {!list.length && <p>Sin partidos para mostrar.</p>}
@@ -618,10 +637,10 @@ function App() {
               {o.name}
               <small>
                 {o.color
-                  ? players.filter((p) => p.team === o.id).length + " jugadores"
+                  ? teamMatches(o.id).length + " partidos"
                   : o.teams
                     ? o.type + " · " + o.teams.length + " equipos"
-                    : team(o.team)?.name || "Sin equipo"}
+                    : gamesPlayed(o.id) + " partidos"}
               </small>
             </div>
             <ChevronRight />
@@ -830,10 +849,7 @@ function App() {
             <p>
               <strong>{player(me.pid)?.name}</strong> ·{" "}
               {admin ? "Administrador" : "Jugador"}
-              <small>
-                {team(player(me.pid)?.team)?.name || "Sin equipo"} · #
-                {me.pid.slice(0, 6)}
-              </small>
+              <small>ID #{me.pid.slice(0, 6)}</small>
             </p>
             {d.accountManagement && (
               <>
@@ -928,10 +944,7 @@ function App() {
                   <div>
                     {p?.name || "Perfil pendiente"}
                     {u.pid === me.pid ? " (vos)" : ""}
-                    <small>
-                      {u.admin ? "Administrador" : "Jugador"} ·{" "}
-                      {team(p?.team || u.pendingTeam)?.name || "Sin equipo"}
-                    </small>
+                    <small>{u.admin ? "Administrador" : "Jugador"}</small>
                     <small>#{u.pid.slice(0, 6)}</small>
                   </div>
                   {u.disabled ? (
@@ -965,7 +978,15 @@ function App() {
                 () =>
                   api(
                     "users/" + o.pid,
-                    { ...v, rev: modal.rev, role, disabled },
+                    {
+                      ...v,
+                      rev: modal.rev,
+                      role,
+                      disabled,
+                      ...(!d.matchLineups
+                        ? { team: p?.team || o.pendingTeam || "" }
+                        : {}),
+                    },
                     "PUT",
                   ),
                 "Usuario actualizado",
@@ -983,13 +1004,6 @@ function App() {
                 nameFields(p)
               ) : (
                 <p>La persona completará su nombre y apellido al ingresar.</p>
-              )}
-              {options(
-                "Equipo",
-                "team",
-                teams,
-                p?.team || o.pendingTeam,
-                "Sin equipo",
               )}
               {own ? (
                 <small>
@@ -1038,8 +1052,8 @@ function App() {
             <>
               {nameFields(player(me.pid))}
               <small>
-                El grupo verá tu nombre y apellido. Solo un administrador puede
-                cambiar tu equipo.
+                El grupo verá tu nombre y apellido. Los equipos se arman en cada
+                partido.
               </small>
             </>,
           ),
@@ -1152,7 +1166,6 @@ function App() {
               )}
               {k === "create" && (
                 <>
-                  {options("Equipo", "team", teams, "", "Sin equipo")}
                   {options("Rol", "role", [
                     { id: "player", name: "Jugador" },
                     { id: "admin", name: "Administrador" },
@@ -1194,7 +1207,8 @@ function App() {
               ),
             <>
               <p>
-                {team(m.home).name} vs. {team(m.away).name} · {m.time}
+                {sideName(m, m.home)} vs. {sideName(m, m.away)} · {m.time} ·{" "}
+                {m.place}
                 <br />
                 {m.attendees.length} de {m.limit} confirmados
               </p>
@@ -1210,6 +1224,35 @@ function App() {
             </>,
           ),
         );
+      case "lineup":
+        return box(
+          "Armar equipos",
+          <Lineup
+            match={o}
+            teams={teams}
+            cup={cups.find((c) => c.id === o.cup)}
+            player={player}
+            onSave={({ home, away, homeName, awayName, lineup }) =>
+              run(
+                () =>
+                  api(
+                    "matches/" + o.id + "/lineup",
+                    {
+                      home,
+                      away,
+                      homeName,
+                      awayName,
+                      lineup,
+                      version: o.lineupVersion || 0,
+                    },
+                    "PUT",
+                  ),
+                "Equipos guardados",
+              )
+            }
+            busy={busy}
+          />,
+        );
       case "detalle":
         return box(
           "Detalle del partido",
@@ -1219,10 +1262,25 @@ function App() {
               {m.date.split("-").reverse().join("/")} · {m.time} ·{" "}
               {money(m.cost)} en total {m.round && "· " + m.round}
             </b>
+            {admin && d.matchLineups && (
+              <button className="outline" onClick={() => open("lineup", m)}>
+                Armar equipos
+              </button>
+            )}
             <h3>Confirmados ({m.attendees.length})</h3>
+            {!m.attendees.length && (
+              <small>Cuando se anoten jugadores, vas a verlos acá.</small>
+            )}
             {m.attendees.map((pid) => (
               <div className="row" key={pid}>
-                <span>{player(pid)?.name}</span>
+                <span>
+                  {player(pid)?.name}
+                  <small>
+                    {m.lineup?.[pid]
+                      ? sideName(m, m[m.lineup[pid]])
+                      : "Sin asignar"}
+                  </small>
+                </span>
                 {m.score && (
                   <small>
                     {m.stats[pid]?.[0] || 0} goles · {m.stats[pid]?.[1] || 0}{" "}
@@ -1235,9 +1293,18 @@ function App() {
               <>
                 <button
                   className="primary"
-                  onClick={() => open("resultado", m)}
+                  onClick={() =>
+                    open(
+                      m.cup && m.home === "sideA" ? "lineup" : "resultado",
+                      m,
+                    )
+                  }
                 >
-                  {m.score ? "Editar" : "Cargar"} resultado
+                  {m.cup && m.home === "sideA"
+                    ? "Elegir equipos de la competencia"
+                    : m.score
+                      ? "Editar resultado"
+                      : "Cargar resultado"}
                 </button>
                 <button className="outline" onClick={() => open("partido", m)}>
                   Editar partido y asistentes
@@ -1248,12 +1315,7 @@ function App() {
         );
       case "equipo":
         if (!admin)
-          return box(
-            o.name,
-            players
-              .filter((p) => p.team === id)
-              .map((p) => <p key={p.id}>{p.name}</p>),
-          );
+          return box(o.name, games(teamMatches(id), "Partidos del equipo"));
         return box(
           o.id ? "Editar equipo" : "Nuevo equipo",
           submit(
@@ -1276,23 +1338,13 @@ function App() {
           ),
         );
       case "jugador":
-        if (!admin)
-          return box(
-            o.name,
-            <p>
-              {team(o.team)?.name || "Sin equipo"} ·{" "}
-              {done.filter((m) => m.attendees.includes(id)).length} partidos
-            </p>,
-          );
+        if (!admin) return box(o.name, <p>{gamesPlayed(o.id)} partidos</p>);
         return box(
           "Editar jugador",
           submit(
             "Guardar jugador",
             (v) => save("players", { ...o, ...v }),
-            <>
-              {field("Nombre", "name", o.name)}
-              {options("Equipo", "team", teams, o.team, "Sin equipo")}
-            </>,
+            <>{field("Nombre", "name", o.name)}</>,
           ),
         );
       case "competencia":
@@ -1331,7 +1383,7 @@ function App() {
       case "partido":
         return box(
           o.id ? "Editar partido" : "Nuevo partido",
-          teams.length < 2 ? (
+          !d.matchLineups && teams.length < 2 ? (
             <button className="primary" onClick={() => open("equipo")}>
               Crear equipo
             </button>
@@ -1340,10 +1392,29 @@ function App() {
               "Guardar partido",
               (v, f) => {
                 const attendees = f.getAll("attendees");
+                const lineup = Object.fromEntries(
+                  Object.entries(o.lineup || {}).filter(([pid]) =>
+                    attendees.includes(pid),
+                  ),
+                );
+                const competition = cups.find((c) => c.id === v.cup);
+                const resetSides =
+                  competition &&
+                  (!competition.teams.includes(o.home) ||
+                    !competition.teams.includes(o.away));
+                if (resetSides && o.score)
+                  return fail(
+                    "Elegí una competencia con los dos equipos del partido.",
+                  );
                 save("matches", {
                   score: null,
                   ...o,
                   ...v,
+                  home: v.home || (!resetSides && o.home) || "sideA",
+                  away: v.away || (!resetSides && o.away) || "sideB",
+                  lineup,
+                  homeName: (v.homeName ?? o.homeName)?.trim() || "Equipo 1",
+                  awayName: (v.awayName ?? o.awayName)?.trim() || "Equipo 2",
                   id,
                   limit: +v.limit,
                   cost: +v.cost,
@@ -1362,10 +1433,26 @@ function App() {
                   placeholder: "Fecha 1, semifinal, final…",
                   maxLength: 40,
                 })}
-                <div className="pair">
-                  {options("Local", "home", teams, o.home)}
-                  {options("Visitante", "away", teams, o.away || teams[1].id)}
-                </div>
+                {d.matchLineups && (!o.id || o.home === "sideA") && (
+                  <div className="pair">
+                    {field("Equipo 1", "homeName", o.homeName || "", "text", {
+                      required: false,
+                      placeholder: "Equipo 1",
+                      maxLength: 32,
+                    })}
+                    {field("Equipo 2", "awayName", o.awayName || "", "text", {
+                      required: false,
+                      placeholder: "Equipo 2",
+                      maxLength: 32,
+                    })}
+                  </div>
+                )}
+                {!d.matchLineups && (
+                  <div className="pair">
+                    {options("Local", "home", teams, o.home)}
+                    {options("Visitante", "away", teams, o.away || teams[1].id)}
+                  </div>
+                )}
                 <div className="pair">
                   {field(
                     "Fecha",
@@ -1380,8 +1467,18 @@ function App() {
                   {field("Costo total ($)", "cost", o.cost ?? 0, "number")}
                   {field("Cupo", "limit", o.limit || 10, "number", { min: 2 })}
                 </div>
-                <b>Asistentes</b>
-                {picks(players, o.attendees || [], "attendees")}
+                {o.id ? (
+                  <>
+                    <b>Asistentes</b>
+                    {picks(players, o.attendees || [], "attendees")}
+                  </>
+                ) : (
+                  <small>
+                    Después de publicar, los jugadores se anotan. Desde el
+                    detalle del partido podés armar los equipos con los
+                    confirmados.
+                  </small>
+                )}
               </>,
               "matches",
             )
@@ -1402,9 +1499,14 @@ function App() {
               }),
             <>
               <div className="pair">
-                {field(team(o.home).name, "local", o.score?.[0] || 0, "number")}
                 {field(
-                  team(o.away).name,
+                  sideName(o, o.home),
+                  "local",
+                  o.score?.[0] || 0,
+                  "number",
+                )}
+                {field(
+                  sideName(o, o.away),
                   "visita",
                   o.score?.[1] || 0,
                   "number",
@@ -1413,7 +1515,14 @@ function App() {
               <p>Goles y asistencias de los participantes confirmados</p>
               {o.attendees.map((p) => (
                 <div key={p} className="stat">
-                  <b>{player(p).name}</b>
+                  <b>
+                    {player(p).name}
+                    <small>
+                      {o.lineup?.[p]
+                        ? sideName(o, o[o.lineup[p]])
+                        : "Sin asignar"}
+                    </small>
+                  </b>
                   {field("Goles", "g" + p, o.stats[p]?.[0] || 0, "number")}
                   {field("Asist.", "a" + p, o.stats[p]?.[1] || 0, "number")}
                 </div>
@@ -1494,7 +1603,9 @@ function App() {
         {page === 0 ? (
           <div className="grid">
             <div className="stack">
-              {next ? game(next) : games([], "Próximos partidos")}
+              {next
+                ? future.filter((m) => key(m) === key(next)).map((m) => game(m))
+                : games([], "Próximos partidos")}
               {games(done.slice(0, 3), "Últimos resultados", true)}
             </div>
             <div className="stack">

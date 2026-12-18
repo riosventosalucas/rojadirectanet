@@ -1053,3 +1053,62 @@ input[type="checkbox"] {
 .dialog .flex strong {
   overflow-wrap: anywhere;
 }
+.sideSummary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px;
+  border-radius: 12px;
+  gap: 6px;
+  overflow-wrap: anywhere;
+  background: #e2f7f6;
+  color: #00666c;
+}
+.sideSummary.away {
+  background: #ffecef;
+  color: #ad1731;
+}
+.sideSummary strong {
+  font-size: 20px;
+}
+.lineupPlayers {
+  max-height: 42dvh;
+  overflow: auto;
+}
+.lineupPlayer {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.lineupPlayer .flex {
+  gap: 3px;
+}
+.lineupPlayer button {
+  height: 40px;
+  width: 40px;
+  border-radius: 9px;
+  background: #f2f6f9;
+}
+.lineupPlayer button[aria-pressed="true"] {
+  background: #586e84;
+  color: white;
+}
+.lineupPlayer .home[aria-pressed="true"] {
+  background: #007b83;
+}
+.lineupPlayer .away[aria-pressed="true"] {
+  background: #ca2143;
+}
+.match .matchPlace {
+  grid-column: 1/-1;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 650;
+  gap: 4px;
+  color: var(--muted);
+  text-align: center;
+}
+.matchPlace svg {
+  width: 14px;
+  height: 14px;
+}
