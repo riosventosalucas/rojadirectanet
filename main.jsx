@@ -1,3 +1,4 @@
+import { readView, storeView, restoreDialog } from "./navigation.js";
 import { Lineup, sides } from "./Lineup.jsx";
 import { Notifications } from "./Notifications.jsx";
 import React, { useState, useEffect } from "react";
@@ -125,16 +126,33 @@ async function api(url, body, method = "POST") {
   return v;
 }
 function App() {
+  const [initialView] = useState(readView);
+  const [loaded, markLoaded] = useState(false);
   const [d, set] = useState(null),
-    [page, go] = useState(0),
+    [page, go] = useState(initialView.page),
     [dialogState, show] = useState(null),
     [error, fail] = useState(""),
     [notice, tell] = useState(""),
-    [cid, choose] = useState(""),
-    [tab, select] = useState(0),
+    [cid, choose] = useState(initialView.cid),
+    [tab, select] = useState(initialView.tab),
     [busy, wait] = useState(false),
     [query, setQuery] = useState(""),
-    [past, filter] = useState(false);
+    [past, filter] = useState(initialView.past);
+  useEffect(() => {
+    if (loaded) storeView({ page, past, tab, cid, dialog: dialogState });
+  }, [loaded, page, past, tab, cid, dialogState]);
+  useEffect(() => {
+    if (!loaded) return;
+    const y = history.state?.rojaScroll;
+    if (y) window.scrollTo(0, y);
+    const capture = () =>
+      history.replaceState(
+        { ...history.state, rojaScroll: window.scrollY },
+        "",
+      );
+    window.addEventListener("pagehide", capture);
+    return () => window.removeEventListener("pagehide", capture);
+  }, [loaded]);
   async function refresh() {
     const state = await api("state");
     if (!state.me)
@@ -161,10 +179,8 @@ function App() {
           if (initialized) return;
           initialized = true;
           fail("");
-          const m = s.matches.find(
-            (m) => m.id === new URLSearchParams(location.search).get("partido"),
-          );
-          if (m) open("detalle", m);
+          show(restoreDialog(initialView, s));
+          markLoaded(true);
         })
         .catch(() => {
           if (!initialized)

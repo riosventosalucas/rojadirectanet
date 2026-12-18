@@ -177,6 +177,39 @@ try {
     ).lineup,
     {},
   );
+  await click("Partidos");
+  await click("Finalizados");
+  await p.reload();
+  await p.getByRole("heading", { name: "Resultados", exact: true }).waitFor();
+  await click("Programados");
+  await p.locator(".match").filter({ hasText: "Cancha Sur" }).click();
+  await p.reload();
+  await p
+    .getByRole("dialog")
+    .getByText("Cancha Sur", { exact: true })
+    .waitFor();
+  await click("Cerrar");
+  await p.reload();
+  await p.getByRole("heading", { name: "Partidos", exact: true }).waitFor();
+  assert.equal(await p.locator(".dialog").count(), 0);
+  await click("Estadísticas");
+  await click("Asistencias");
+  await p.reload();
+  await p.locator(".tabs .active").filter({ hasText: "Asistencias" }).waitFor();
+  await click("Equipos");
+  await p.reload();
+  await p.locator("nav .active").filter({ hasText: "Equipos" }).waitFor();
+  await click("Mi cuenta");
+  await click("Usuarios y roles");
+  await p.reload();
+  await p.getByLabel("Buscar por nombre").waitFor();
+  await click("Cerrar");
+  await p.goto(vite.resolvedUrls.local[0] + "?partido=" + n.id);
+  await p
+    .getByRole("dialog")
+    .getByText("Cancha Norte", { exact: true })
+    .waitFor();
+  await click("Cerrar");
   await p.context().grantPermissions(["notifications"]);
   await p.evaluate(async () => {
     const reg = await navigator.serviceWorker.ready;
