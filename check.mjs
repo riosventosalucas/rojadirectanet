@@ -19,9 +19,12 @@ const vite = await createServer({
   },
 });
 await vite.listen();
-const b = await chromium.launch();
+const b = await chromium.launch({ channel: "chromium" });
 async function page() {
-  const p = await b.newPage({ baseURL: vite.resolvedUrls.local[0], viewport: { width: 390, height: 866 } });
+  const p = await b.newPage({
+    baseURL: vite.resolvedUrls.local[0],
+    viewport: { width: 390, height: 866 },
+  });
   p.setDefaultTimeout(12000);
   p.on("pageerror", console.error);
   await p.goto(vite.resolvedUrls.local[0]);
@@ -33,9 +36,21 @@ const click = async (n) =>
   p.getByRole("button", { name: n, exact: true }).last().click();
 const fill = async (n, v) => p.locator("[name=" + n + "]").fill(v);
 async function auth(name) {
-  await fill("name", name);
+  assert.equal(await p.locator("[name=name]").count(), 0);
   await fill("email", name + "@test.com");
   await fill("password", "Test123456");
+}
+async function profile(name) {
+  await fill("firstName", name);
+  await fill("lastName", "García");
+  await click("Guardar perfil");
+  await close();
+  const state = await (await p.request.get("/api/state")).json();
+  assert(!JSON.stringify(state).includes("@"));
+  assert.equal(
+    state.players.find((x) => x.id === state.me.pid).name,
+    name + " García",
+  );
 }
 const close = async () => p.waitForSelector(".dialog", { state: "detached" });
 try {
@@ -44,13 +59,23 @@ try {
   await fill("code", fs.readFileSync(tmp + "/setup.secret", "utf8"));
   await auth("Admin");
   await click("Configurar administrador");
-  await close();
+  await profile("Admin");
   await click("Mi cuenta");
   await click("Crear usuario");
   await auth("Jugador");
   await click("Crear usuario");
   await close();
+  await click("Mi cuenta");
+  await click("Usuarios y roles");
+  assert(!(await p.locator(".dialog").innerText()).includes("@"));
+  await click("Cerrar");
   const a = p;
+  p = await page();
+  await click("Ingresar");
+  await auth("Jugador");
+  await click("Ingresar");
+  await profile("Jugador");
+  await p.close();
   p = await page();
   assert.equal((await p.request.put("/api/state", { data: {} })).status(), 403);
   assert.deepEqual(
@@ -61,7 +86,13 @@ try {
   await click("Crear mi cuenta");
   await auth("JugadorDos");
   await click("Crear mi cuenta");
-  await close();
+  await p.waitForSelector("[name=firstName]");
+  await p.reload();
+  await fill("firstName", "oculto@test.com");
+  await fill("lastName", "Uno");
+  await click("Guardar perfil");
+  await p.waitForSelector("[role=alert]");
+  await profile("JugadorDos");
   await click("Confirmar asistencia");
   await click("Guardar respuesta");
   await close();
@@ -105,6 +136,52 @@ try {
   const state = await (await p.request.get("/api/state")).json();
   assert.equal(state.players.length, 3);
   assert.equal(state.matches.length, 0);
+  await p.context().grantPermissions(["notifications"]);
+  await p.evaluate(async () => {
+    const reg = await navigator.serviceWorker.ready;
+    let sub = null;
+    Object.defineProperty(reg, "pushManager", {
+      value: {
+        getSubscription: async () => sub,
+        subscribe: async () =>
+          (sub = {
+            endpoint: "https://fcm.googleapis.com/fcm/send/sample",
+            keys: { p256dh: "A".repeat(87), auth: "B".repeat(22) },
+            unsubscribe: async () => {
+              sub = null;
+            },
+          }),
+      },
+    });
+  });
+  await click("Notificaciones");
+  await click("Activar notificaciones");
+  await click("Desactivar notificaciones");
+  await p.getByText("Activar notificaciones", { exact: true }).waitFor();
+  await click("Cerrar");
+  const worker = p.context().serviceWorkers()[0];
+  const shown = await worker.evaluate(async () => {
+    const event = new PushEvent("push", {
+      data: JSON.stringify({
+        id: "m0",
+        body: "Hay un nuevo partido en Roja Directa NET.",
+      }),
+    });
+    let done;
+    event.waitUntil = (promise) => {
+      done = promise;
+    };
+    self.dispatchEvent(event);
+    await done;
+    return (await registration.getNotifications()).map((n) => [
+      n.title,
+      n.body,
+      n.data.id,
+    ]);
+  });
+  assert.deepEqual(shown, [
+    ["Roja Directa NET", "Hay un nuevo partido en Roja Directa NET.", "m0"],
+  ]);
   console.log("OK");
 } catch (e) {
   console.error(e, await p.locator("body").innerText());

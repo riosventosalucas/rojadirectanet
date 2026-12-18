@@ -1,3 +1,4 @@
+import { Notifications } from "./Notifications.jsx";
 import React, { useState, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -18,6 +19,7 @@ import {
   Medal,
   UserRound,
   Download,
+  Bell,
   ChevronDown,
   History,
 } from "lucide-react";
@@ -100,7 +102,7 @@ async function api(url, body, method = "POST") {
 function App() {
   const [d, set] = useState(null),
     [page, go] = useState(0),
-    [modal, show] = useState(null),
+    [dialogState, show] = useState(null),
     [error, fail] = useState(""),
     [notice, tell] = useState(""),
     [cid, choose] = useState(""),
@@ -133,13 +135,14 @@ function App() {
     }
   }, [notice]);
   useEffect(() => {
-    document.body.style.overflow = modal ? "hidden" : "";
+    document.body.style.overflow =
+      dialogState || d?.me?.needsProfile ? "hidden" : "";
     const esc = (e) => {
       if (e.key === "Escape") show(null);
     };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
-  }, [modal]);
+  }, [dialogState, d?.me?.needsProfile]);
   function open(type, obj = {}, extra = {}) {
     fail("");
     show({ type, obj, rev: d?.rev, ...extra });
@@ -153,6 +156,7 @@ function App() {
     );
   const { players, teams, cups, matches, me } = d,
     admin = me?.admin;
+  const modal = me?.needsProfile ? { type: "perfil", obj: {} } : dialogState;
   const team = (id) => teams.find((t) => t.id === id),
     player = (id) => players.find((p) => p.id === id);
   const cup = cups.find((c) => c.id === cid) || cups[0];
@@ -606,12 +610,7 @@ function App() {
         </select>
       </label>
     );
-    const email = field(
-      "Email",
-      "email",
-      k === "create" ? "" : me?.email,
-      "email",
-    );
+    const email = field("Email", "email", "", "email");
     const link = (text, fn) => (
       <button type="button" className="link" onClick={fn}>
         {text}
@@ -646,9 +645,11 @@ function App() {
       <>
         <div className="row">
           <h2>{title}</h2>
-          <button aria-label="Cerrar" onClick={() => show(null)}>
-            <X />
-          </button>
+          {k !== "perfil" && (
+            <button aria-label="Cerrar" onClick={() => show(null)}>
+              <X />
+            </button>
+          )}
         </div>
         {body}
         {error && (
@@ -689,12 +690,38 @@ function App() {
           "Acceso de administrador",
           <p>Solo un administrador puede hacer estos cambios.</p>,
         );
+      case "avisos":
+        return box("Notificaciones", <Notifications api={api} />);
+      case "perfil":
+        return box(
+          "Completá tu perfil",
+          submit(
+            "Guardar perfil",
+            (v) => run(() => api("profile", v), "Perfil guardado"),
+            <>
+              <p>
+                El grupo solo verá tu nombre y apellido. Tu email es privado.
+              </p>
+              {field("Nombre", "firstName", "", "text", {
+                autoComplete: "given-name",
+                maxLength: 60,
+              })}
+              {field("Apellido", "lastName", "", "text", {
+                autoComplete: "family-name",
+                maxLength: 60,
+              })}
+              {link("Cerrar sesión", () =>
+                run(() => api("logout", {}), "Sesión cerrada"),
+              )}
+            </>,
+          ),
+        );
       case "cuenta":
         return box(
           "Mi cuenta",
           <div className="stack">
             <p>
-              {me.email} · {admin ? "Administrador" : "Jugador"}
+              {player(me.pid)?.name} · {admin ? "Administrador" : "Jugador"}
             </p>
             {admin && (
               <>
@@ -702,7 +729,7 @@ function App() {
                   Crear usuario
                 </button>
                 <button className="outline" onClick={() => open("users")}>
-                  Usuarios y correos
+                  Usuarios y roles
                 </button>
                 {d.demo && (
                   <button
@@ -736,10 +763,9 @@ function App() {
         return box(
           "Usuarios",
           d.users.map((u) => (
-            <div className="rank" key={u.email}>
-              {player(u.pid)?.name} ·{" "}
+            <div className="rank" key={u.pid}>
+              {player(u.pid)?.name || "Perfil pendiente"} ·{" "}
               {u.admin ? "Administrador" : u.active ? "Jugador" : "Ejemplo"}
-              <small>{u.email}</small>
             </div>
           )),
         );
@@ -767,7 +793,12 @@ function App() {
                 <p>Ingresá como administrador para crear un partido.</p>
               )}
               {k === "setup" && field("Código de backend/setup.secret", "code")}
-              {k !== "login" && field("Nombre y apellido", "name")}
+              {k === "create" && (
+                <p>
+                  La persona completará su nombre y apellido al ingresar por
+                  primera vez.
+                </p>
+              )}
               {email}
               {field(
                 "Contraseña (mínimo 8 caracteres)",
@@ -824,7 +855,7 @@ function App() {
                 <br />
                 {m.attendees.length} de {m.limit} confirmados
               </p>
-              {email}
+              {me ? <b>{player(me.pid)?.name}</b> : email}
               {options("Respuesta", "going", [
                 { id: "yes", name: "Voy al partido" },
                 { id: "no", name: "Cancelar mi asistencia" },
@@ -1075,6 +1106,14 @@ function App() {
           {nav}
           <div className="flex">
             <button
+              className="bell"
+              aria-label="Notificaciones"
+              title="Notificaciones"
+              onClick={() => open("avisos")}
+            >
+              <Bell />
+            </button>
+            <button
               aria-label="Instalar aplicación"
               title="Instalar aplicación"
               className="install"
@@ -1164,5 +1203,3 @@ function App() {
   );
 }
 createRoot(document.querySelector("#root")).render(<App />);
-if (import.meta.env.PROD && "serviceWorker" in navigator)
-  navigator.serviceWorker.register("/sw.js");

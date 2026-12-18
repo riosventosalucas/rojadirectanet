@@ -18,3 +18,21 @@ self.addEventListener("fetch", (e) => {
       .catch(() => caches.match(r)),
   );
 });
+
+self.addEventListener("push", (event) => {
+  const { id, body } = event.data.json();
+  event.waitUntil(
+    self.registration.showNotification("Roja Directa NET", {
+      body,
+      icon: "/192.png",
+      tag: "partido-" + id,
+      data: { id },
+    }),
+  );
+});
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const url = new URL("/", self.location.origin);
+  url.searchParams.set("partido", event.notification.data.id);
+  event.waitUntil(self.clients.openWindow(url.href));
+});
